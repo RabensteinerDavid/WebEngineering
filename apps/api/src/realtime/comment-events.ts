@@ -77,3 +77,5 @@ export function createCommentEvents(): {
     },
   };
 }
+
+export const commentEvents = createCommentEvents();

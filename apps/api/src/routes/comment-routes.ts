@@ -21,10 +21,15 @@ const noContent = 204;
 export function createCommentRoutes(
   bears: BearRepository,
   comments: CommentRepository,
-  users: UserRepository
+  users: UserRepository,
+  options: {
+    createComment?: CommentRepository['create'];
+    events?: ReturnType<typeof createCommentEvents>;
+  } = {}
 ): Router {
+  const { createComment = comments.create, events = createCommentEvents() } =
+    options;
   const commentRoutes = Router();
-  const events = createCommentEvents();
   commentRoutes.param('id', (_request, _response, next, value: unknown) => {
     validate(bearSchema.shape.id, value);
     next();
@@ -96,7 +101,7 @@ export function createCommentRoutes(
       throw new NotFoundError('Bear not found.');
     }
 
-    const comment = await comments.create(id, result.data, user.id);
+    const comment = await createComment(id, result.data, user.id);
     events.publish(id, 'comment.created', comment.id);
 
     response

@@ -2,7 +2,11 @@ import { makePage } from '../models/pagination.js';
 import { and, desc, eq, getTableColumns, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { bears, comments } from '../db/schema.js';
-import { commentSchema, type Comment } from '../models/comments.js';
+import {
+  commentSchema,
+  type Comment,
+  type NewComment,
+} from '../models/comments.js';
 import type { BearRepository, CommentRepository } from './interfaces.js';
 
 const lastVisibleRow = -2;
@@ -81,14 +85,8 @@ export const commentRepository: CommentRepository = {
       rows.at(lastVisibleRow)?.cursorTime
     );
   },
-  async create(bearId, input, authorId) {
-    const [row] = await db
-      .insert(comments)
-      .values({ bearId, ...input, authorId: authorId ?? null })
-      .returning();
-    if (row === undefined) throw new Error('Comment insert returned no row.');
-    return toComment(row);
-  },
+  create: async (bearId, input, authorId) =>
+    await insertComment(db, bearId, input, authorId),
   async findById(id) {
     if (!commentSchema.shape.id.safeParse(id).success) return undefined;
     const [row] = await db.select().from(comments).where(eq(comments.id, id));
@@ -122,3 +120,17 @@ export const commentRepository: CommentRepository = {
     return Boolean(result.rowCount);
   },
 };
+
+export async function insertComment(
+  database: Pick<typeof db, 'insert'>,
+  bearId: string,
+  input: NewComment,
+  authorId?: string
+): Promise<Comment> {
+  const [row] = await database
+    .insert(comments)
+    .values({ bearId, ...input, authorId: authorId ?? null })
+    .returning();
+  if (row === undefined) throw new Error('Comment insert returned no row.');
+  return toComment(row);
+}

@@ -1,5 +1,7 @@
+import { createCommentWithJob } from './services/comment-service.js';
+import { commentEvents } from './realtime/comment-events.js';
 import { withBearsCache } from './services/bear-service.js';
-import { listenForBearChanges } from './cache/invalidation.js';
+import { listenForDatabaseChanges } from './cache/invalidation.js';
 import { bearsCache, wikipediaCache } from './cache/bears-cache.js';
 import { preventCaching } from './middleware/cache-policy.js';
 import helmet from 'helmet';
@@ -92,7 +94,10 @@ app.use(
 );
 app.use(
   '/api',
-  createCommentRoutes(bearRepository, commentRepository, userRepository)
+  createCommentRoutes(bearRepository, commentRepository, userRepository, {
+    createComment: createCommentWithJob,
+    events: commentEvents,
+  })
 );
 
 const openApiDocument = createOpenApiDocument(version);
@@ -111,7 +116,7 @@ app.use(() => {
 });
 app.use(errorHandler);
 
-await listenForBearChanges();
+await listenForDatabaseChanges();
 
 app.listen(port, '0.0.0.0', () => {
   process.stdout.write(`API running on http://localhost:${port}\n`);

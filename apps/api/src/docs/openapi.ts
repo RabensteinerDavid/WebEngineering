@@ -165,7 +165,7 @@ registry.registerPath({
   responses: {
     '401': problemResponse('Login required.'),
     '201': {
-      ...jsonResponse('Comment created.', comment),
+      ...jsonResponse('Comment created; moderation job queued.', comment),
       headers: responseHeaders.extend({
         Location: z.string().describe('URL of the created comment.'),
       }),

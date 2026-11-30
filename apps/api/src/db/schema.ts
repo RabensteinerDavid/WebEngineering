@@ -3,6 +3,7 @@ import {
   index,
   integer,
   json,
+  jsonb,
   varchar,
   pgTable,
   text,
@@ -13,6 +14,7 @@ import { sql } from 'drizzle-orm';
 
 const timestampPrecision = 6;
 const initialReportCount = 0;
+const initialAttempts = 0;
 
 export const bears = pgTable('bears', {
   id: text().primaryKey(),
@@ -76,4 +78,28 @@ export const sessions = pgTable(
     expire: timestamp({ precision: timestampPrecision }).notNull(),
   },
   (table) => [index('sessions_expire_idx').on(table.expire)]
+);
+
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    type: text().notNull(),
+    payload: jsonb().$type<unknown>().notNull(),
+    status: text({ enum: ['queued', 'running', 'completed', 'dead'] })
+      .notNull()
+      .default('queued'),
+    attempts: integer().notNull().default(initialAttempts),
+    runAt: timestamp('run_at', { withTimezone: true }).notNull().defaultNow(),
+    lockedAt: timestamp('locked_at', { withTimezone: true }),
+    lastError: text('last_error'),
+  },
+  (table) => [
+    index('jobs_status_run_at_idx').on(table.status, table.runAt),
+    check(
+      'jobs_status_valid',
+      sql`${table.status} IN ('queued', 'running', 'completed', 'dead')`
+    ),
+    check('jobs_attempts_valid', sql`${table.attempts} BETWEEN 0 AND 3`),
+  ]
 );

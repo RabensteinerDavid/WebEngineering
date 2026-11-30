@@ -32,6 +32,21 @@ services:
     ports:
       - "3000:3000"
 
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["npm", "run", "worker:start", "--workspace", "@bears/api"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      DATABASE_URL: postgres://bears:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/bears
+      WORKER_DELAY_MS: ${WORKER_DELAY_MS:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
   web:
     build:
       context: .

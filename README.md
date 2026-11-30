@@ -1085,3 +1085,98 @@ Polling sends repeated requests, long polling waits until new data is available,
 SSE is suitable because only server-to-client updates are needed. Ordering per entity means events for the same entity are delivered in the correct sequence. Slow consumers are handled through backpressure and disconnected if their buffer exceeds a limit.
 
 An in-process bus stops working across two API instances because each instance has its own memory. A shared message broker, such as Redis Pub/Sub, is needed.
+
+### Playground 7 — Task 4: Background jobs
+
+**Start the database and API:**
+
+```sh
+docker compose up -d db
+npm run db:migrate
+npm run dev
+```
+
+**Demonstrate asynchronous processing:** Log in with your existing demo account and create a spam comment:
+
+```sh
+curl -i -c /tmp/bears-cookies.txt http://localhost:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"demo@example.com","password":"a long demo password"}'
+
+curl -i -b /tmp/bears-cookies.txt http://localhost:3000/api/bears/u-arctos/comments \
+  -H 'Content-Type: application/json' \
+  -d '{"author":"Demo","text":"This is spam for the worker demonstration."}'
+```
+
+Inspect the queue **before starting the worker**:
+
+```sh
+docker compose exec -T db psql -U bears -d bears -c \
+  'SELECT id, status, attempts, last_error, payload FROM jobs ORDER BY run_at DESC;'
+```
+
+The new job should be `queued` with `attempts = 0`. Now start the worker:
+
+```sh
+WORKER_DELAY_MS=0 npm run worker
+```
+
+Repeat the SQL query. The job should become `completed` with `attempts = 1`, and the spam comment should disappear from the visible list.
+
+**Demonstrate recovery after a crash:** First stop the normal worker with Ctrl+C. Then start a delayed worker:
+
+```sh
+WORKER_DELAY_MS=60000 npm run worker
+```
+
+Create a new comment:
+
+```sh
+curl -i -b /tmp/bears-cookies.txt http://localhost:3000/api/bears/u-arctos/comments \
+  -H 'Content-Type: application/json' \
+  -d '{"author":"Demo","text":"Worker recovery demonstration."}'
+```
+
+As soon as logs display `running`, find and kill the worker before the 60-second delay ends:
+
+```sh
+pgrep -fl 'src/worker.ts|dist/worker.js'
+kill -9 PID
+```
+
+Replace `PID` with the actual worker Node process ID.
+
+```sh
+docker compose exec -T db psql -U bears -d bears -c \
+  'SELECT id, status, attempts, last_error, payload FROM jobs ORDER BY run_at DESC;'
+```
+
+```sh
+WORKER_DELAY_MS=0 npm run worker
+```
+
+Repeat the queue query. After the 90-second lease expires and the retry delay elapses, the abandoned job should become `completed` with `attempts = 2`. Keep this worker running for the next step.
+
+**Test three failed attempts:** Use the worker already running, do not start another worker. Insert a job with an unsupported type:
+
+```sh
+docker compose exec -T db psql -U bears -d bears -c \
+  "INSERT INTO jobs (type, payload) VALUES ('always-fails-demo', '{}') RETURNING id;"
+```
+
+With the worker idle and its demo delay set to zero, wait shortly, then inspect the result:
+
+```sh
+docker compose exec -T db psql -U bears -d bears -c \
+  "SELECT id, status, attempts, last_error FROM jobs WHERE type = 'always-fails-demo';"
+```
+
+Expected: `status = dead`, `attempts = 3`.
+
+### Theory
+
+Why not do the work in the request? Explain at-least-once versus at-most-once delivery, why SKIP LOCKED is needed, what a visibility timeout is, and when you would switch to a broker such as Redis with BullMQ or RabbitMQ.
+
+### Answer
+
+Background jobs reduce request latency and allow retries without blocking the user. At-least-once delivery may execute a job multiple times, while at-most-once avoids duplicates but may lose jobs. `SKIP LOCKED` allows multiple workers to claim different jobs concurrently without blocking each other. A visibility timeout makes unfinished jobs available again after a worker crashes. A dedicated broker like BullMQ or RabbitMQ is useful when higher throughput, better scalability, or advanced routing is needed.
