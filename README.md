@@ -1071,3 +1071,17 @@ Cache-aside versus read-through, TTL versus event-based invalidation, and the ca
 ### Answer
 
 With cache-aside, the application manages the cache and loads missing data from the database, while read-through delegates this responsibility to the cache layer. TTL invalidation expires entries after a fixed time, whereas event-based invalidation removes or updates entries when data changes. A cache stampede occurs when many concurrent requests try to reload the same expired entry, potentially overloading the database. Redis is useful when multiple API instances need a shared cache to avoid inconsistent data and duplicated entries. However, it introduces network latency, an external dependency, and the need for distributed coordination.
+
+### Playground 7 — Task 3: Live comments with SSE
+
+### Theory
+
+Compare polling, long polling, SSE and WebSockets and justify SSE for this case. What does ordering per entity mean, how does the server deal with a slow consumer, and why does the in-process bus stop working with two API instances?
+
+### Answer
+
+Polling sends repeated requests, long polling waits until new data is available, SSE provides continuous server-to-client updates, and WebSockets enable bidirectional communication.
+
+SSE is suitable because only server-to-client updates are needed. Ordering per entity means events for the same entity are delivered in the correct sequence. Slow consumers are handled through backpressure and disconnected if their buffer exceeds a limit.
+
+An in-process bus stops working across two API instances because each instance has its own memory. A shared message broker, such as Redis Pub/Sub, is needed.

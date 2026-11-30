@@ -81,3 +81,21 @@ export async function deleteComment(commentId: string): Promise<void> {
   );
   await checkResponse(response);
 }
+
+export function subscribeToComments(
+  bearId: string,
+  refresh: () => void,
+  onError: () => void
+): () => void {
+  const stream = new EventSource(
+    apiUrl(`/api/bears/${encodeURIComponent(bearId)}/comments/stream`),
+    { withCredentials: true }
+  );
+  stream.addEventListener('ready', refresh);
+  stream.addEventListener('comment.created', refresh);
+  stream.addEventListener('comment.deleted', refresh);
+  stream.onerror = onError;
+  return () => {
+    stream.close();
+  };
+}

@@ -131,6 +131,26 @@ registry.registerPath({
   },
 });
 registry.registerPath({
+  method: 'get',
+  path: '/api/bears/{id}/comments/stream',
+  summary: 'Live comment events; reconnect with Last-Event-ID',
+  request: {
+    params: bearParams,
+    headers: z.object({ 'Last-Event-ID': z.string().optional() }),
+  },
+  responses: {
+    '200': {
+      description:
+        'SSE stream: comment.created, comment.deleted, ready and resync. Heartbeats every 15 seconds.',
+      content: { 'text/event-stream': { schema: z.string() } },
+    },
+    '400': problemResponse('Invalid event ID.', validationProblem),
+    '404': notFound,
+    ...serverErrors,
+  },
+});
+
+registry.registerPath({
   method: 'post',
   path: '/api/bears/{id}/comments',
   summary: 'Create a comment',

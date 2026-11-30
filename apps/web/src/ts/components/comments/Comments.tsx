@@ -4,9 +4,13 @@ import {
   addComment,
   deleteComment,
   loadComments,
+  subscribeToComments,
   type Comment,
 } from '../../api/comments';
 import Highlight from '../search/Highlight';
+
+const increment = 1;
+const initialRevision = 0;
 
 interface CommentsProps {
   query: string;
@@ -24,7 +28,7 @@ export default function Comments({
   const [comments, setComments] = useState<Comment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [retry, setRetry] = useState(false);
+  const [retry, setRetry] = useState(initialRevision);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const canSubmit = name.trim() !== '' && comment.trim() !== '';
@@ -55,10 +59,28 @@ export default function Comments({
     };
   }, [bearId, cursor, retry]);
 
+  useEffect(
+    () =>
+      subscribeToComments(
+        bearId,
+        () => {
+          setCursor(null);
+          setRetry((value) => value + increment);
+        },
+        () => {
+          setError('Live updates disconnected. Reconnecting...');
+        }
+      ),
+    [bearId]
+  );
+
   async function handleSubmit(): Promise<void> {
     try {
       const saved = await addComment(bearId, name.trim(), comment.trim());
-      setComments((previous) => [saved, ...previous]);
+      setComments((previous) => [
+        saved,
+        ...previous.filter((entry) => entry.id !== saved.id),
+      ]);
       setName('');
       setComment('');
       setError('');
@@ -195,7 +217,7 @@ export default function Comments({
             type="button"
             disabled={loading}
             onClick={() => {
-              if (cursor === nextCursor) setRetry((value) => !value);
+              if (cursor === nextCursor) setRetry((value) => value + increment);
               else setCursor(nextCursor);
             }}
           >

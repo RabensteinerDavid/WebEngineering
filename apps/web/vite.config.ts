@@ -9,6 +9,15 @@ export default defineConfig({
       '/api': {
         target: process.env.API_URL ?? 'http://localhost:3000',
         changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyRes', (upstream, request, response) => {
+            if (request.url?.endsWith('/comments/stream') === true) {
+              upstream.on('close', () => {
+                response.end();
+              });
+            }
+          });
+        },
         rewrite: (path) => (path === '/api/health' ? '/health' : path),
       },
     },

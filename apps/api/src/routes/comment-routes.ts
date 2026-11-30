@@ -1,3 +1,5 @@
+import { createCommentEvents } from '../realtime/comment-events.js';
+import { streamComments } from '../realtime/comment-stream.js';
 import { bearSchema } from '../models/bears.js';
 import { commentSchema } from '../models/comments.js';
 import { validate, emptyInput } from '../middleware/validate.js';
@@ -22,6 +24,7 @@ export function createCommentRoutes(
   users: UserRepository
 ): Router {
   const commentRoutes = Router();
+  const events = createCommentEvents();
   commentRoutes.param('id', (_request, _response, next, value: unknown) => {
     validate(bearSchema.shape.id, value);
     next();
@@ -33,6 +36,16 @@ export function createCommentRoutes(
       next();
     }
   );
+  commentRoutes.get('/bears/:id/comments/stream', async (request, response) => {
+    validate(emptyInput, request.query);
+    const {
+      params: { id },
+    } = request;
+    if ((await bears.findById(id)) === undefined)
+      throw new NotFoundError('Bear not found.');
+    streamComments(request, response, id, events);
+  });
+
   commentRoutes.get('/bears/:id/comments', async (request, response) => {
     const {
       params: { id },
@@ -84,6 +97,7 @@ export function createCommentRoutes(
     }
 
     const comment = await comments.create(id, result.data, user.id);
+    events.publish(id, 'comment.created', comment.id);
 
     response
       .status(created)
@@ -108,7 +122,10 @@ export function createCommentRoutes(
     async (request, response) => {
       validate(emptyInput, request.query);
       validate(emptyInput, request.body ?? {});
-      response.json(await reportComment(comments, request.params.commentId));
+      const comment = await reportComment(comments, request.params.commentId);
+      if (comment.hiddenAt !== null)
+        events.publish(comment.bearId, 'comment.deleted', comment.id);
+      response.json(comment);
     }
   );
 
@@ -123,6 +140,7 @@ export function createCommentRoutes(
       throw new NotFoundError('Comment not found.');
     }
 
+    events.publish(comment.bearId, 'comment.deleted', comment.id);
     response.status(noContent).end();
   });
   return commentRoutes;
