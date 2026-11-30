@@ -7,7 +7,11 @@ import { requireUser, requireCommentOwner } from '../policies/comments.js';
 import { reportComment } from '../services/report-service.js';
 import { decodeCursor, pageQuery } from '../models/pagination.js';
 import { Router } from 'express';
-import { newCommentSchema } from '../models/comments.js';
+import {
+  newCommentSchema,
+  idempotencyKeySchema,
+  type CreateComment,
+} from '../models/comments.js';
 import { NotFoundError, ValidationError } from '../errors.js';
 import type {
   BearRepository,
@@ -23,12 +27,17 @@ export function createCommentRoutes(
   comments: CommentRepository,
   users: UserRepository,
   options: {
-    createComment?: CommentRepository['create'];
+    createComment?: CreateComment;
     events?: ReturnType<typeof createCommentEvents>;
   } = {}
 ): Router {
-  const { createComment = comments.create, events = createCommentEvents() } =
-    options;
+  const createComment: CreateComment =
+    options.createComment ??
+    (async (bearId, input, authorId) => ({
+      comment: await comments.create(bearId, input, authorId),
+      replayed: false,
+    }));
+  const events = options.events ?? createCommentEvents();
   const commentRoutes = Router();
   commentRoutes.param('id', (_request, _response, next, value: unknown) => {
     validate(bearSchema.shape.id, value);
@@ -101,8 +110,14 @@ export function createCommentRoutes(
       throw new NotFoundError('Bear not found.');
     }
 
-    const comment = await createComment(id, result.data, user.id);
-    events.publish(id, 'comment.created', comment.id);
+    const key = validate(idempotencyKeySchema, request.get('Idempotency-Key'));
+    const { comment, replayed } = await createComment(
+      id,
+      result.data,
+      user.id,
+      key
+    );
+    if (!replayed) events.publish(id, 'comment.created', comment.id);
 
     response
       .status(created)

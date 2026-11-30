@@ -20,7 +20,8 @@
     "db:seed:moderator": "npm run db:seed:moderator -w apps/api",
     "db:refresh": "npm run db:refresh -w apps/api",
     "worker": "npm run worker -w apps/api",
-    "worker:start": "npm run worker:start -w apps/api"
+    "worker:start": "npm run worker:start -w apps/api",
+    "check:idempotency": "npm run check:idempotency -w apps/api --"
   },
   "lint-staged": {
     "apps/*/src/**/*": "prettier --write",

@@ -20,7 +20,8 @@
     "db:seed:moderator": "tsx --env-file-if-exists=../../.env src/db/seed-moderator.ts",
     "db:refresh": "tsx --env-file-if-exists=../../.env src/db/refresh.ts",
     "worker": "tsx --env-file-if-exists=../../.env src/worker.ts",
-    "worker:start": "node dist/worker.js"
+    "worker:start": "node dist/worker.js",
+    "check:idempotency": "node --env-file-if-exists=../../.env --import tsx scripts/check-idempotency.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

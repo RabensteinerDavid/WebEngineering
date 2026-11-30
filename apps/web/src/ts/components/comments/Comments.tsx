@@ -1,5 +1,5 @@
 import { AuthContext } from '../auth/AuthContext';
-import { useContext, useEffect, useState, type JSX } from 'react';
+import { useContext, useEffect, useRef, useState, type JSX } from 'react';
 import {
   addComment,
   deleteComment,
@@ -31,6 +31,8 @@ export default function Comments({
   const [retry, setRetry] = useState(initialRevision);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submissionKey = useRef<string | undefined>(undefined);
   const canSubmit = name.trim() !== '' && comment.trim() !== '';
 
   useEffect(() => {
@@ -75,19 +77,25 @@ export default function Comments({
   );
 
   async function handleSubmit(): Promise<void> {
+    const key = submissionKey.current ?? crypto.randomUUID();
+    submissionKey.current = key;
+    setSubmitting(true);
     try {
-      const saved = await addComment(bearId, name.trim(), comment.trim());
-      setComments((previous) => [
-        saved,
-        ...previous.filter((entry) => entry.id !== saved.id),
-      ]);
-      setName('');
-      setComment('');
+      await addComment(bearId, name.trim(), comment.trim(), key);
+      setCursor(null);
+      setRetry((value) => value + increment);
+      if (submissionKey.current === key) {
+        submissionKey.current = undefined;
+        setName('');
+        setComment('');
+      }
       setError('');
     } catch (failure) {
       setError(
         failure instanceof Error ? failure.message : 'Could not save comment.'
       );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -151,9 +159,11 @@ export default function Comments({
                 name="name"
                 id="name"
                 placeholder="Enter your name"
+                disabled={submitting}
                 value={name}
                 maxLength={80}
                 onChange={(event) => {
+                  submissionKey.current = undefined;
                   setName(event.target.value);
                 }}
               />
@@ -167,15 +177,21 @@ export default function Comments({
                 name="comment"
                 id="comment"
                 placeholder="Enter your comment"
+                disabled={submitting}
                 value={comment}
                 maxLength={2000}
                 onChange={(event) => {
+                  submissionKey.current = undefined;
                   setComment(event.target.value);
                 }}
               />
             </div>
             <div>
-              <input type="submit" disabled={loading} value="Submit comment" />
+              <input
+                type="submit"
+                disabled={loading || submitting}
+                value="Submit comment"
+              />
             </div>
           </form>
         )}

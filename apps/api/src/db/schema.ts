@@ -1,3 +1,4 @@
+import type { Comment } from '../models/comments.js';
 import {
   check,
   index,
@@ -6,6 +7,7 @@ import {
   jsonb,
   varchar,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -15,6 +17,7 @@ import { sql } from 'drizzle-orm';
 const timestampPrecision = 6;
 const initialReportCount = 0;
 const initialAttempts = 0;
+const maxIdempotencyKeyLength = 64;
 
 export const bears = pgTable('bears', {
   id: text().primaryKey(),
@@ -102,4 +105,20 @@ export const jobs = pgTable(
     ),
     check('jobs_attempts_valid', sql`${table.attempts} BETWEEN 0 AND 3`),
   ]
+);
+
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: varchar({ length: maxIdempotencyKeyLength }).notNull(),
+    fingerprint: text().notNull(),
+    response: jsonb().$type<Comment>(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.key] })]
 );

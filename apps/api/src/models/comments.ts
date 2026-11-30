@@ -19,3 +19,19 @@ export const commentSchema = newCommentSchema.extend({
 
 export type Comment = z.infer<typeof commentSchema>;
 export type NewComment = z.infer<typeof newCommentSchema>;
+
+const minKeyLength = 8;
+const maxKeyLength = 64;
+export const idempotencyKeySchema = z
+  .string()
+  .min(minKeyLength)
+  .max(maxKeyLength)
+  .regex(/^[A-Za-z0-9_\-]+$/v)
+  .optional();
+
+export type CreateComment = (
+  bearId: string,
+  input: NewComment,
+  authorId: string,
+  key?: string
+) => Promise<{ comment: Comment; replayed: boolean }>;

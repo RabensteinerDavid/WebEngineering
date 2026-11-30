@@ -7,7 +7,11 @@ import {
   type ResponseConfig,
 } from '@asteasolutions/zod-to-openapi';
 import { bearSchema, bearSearchQuery } from '../models/bears.js';
-import { commentSchema, newCommentSchema } from '../models/comments.js';
+import {
+  commentSchema,
+  newCommentSchema,
+  idempotencyKeySchema,
+} from '../models/comments.js';
 import { problemSchema } from '../errors.js';
 
 const registry = new OpenAPIRegistry();
@@ -156,7 +160,7 @@ registry.registerPath({
   summary: 'Create a comment',
   request: {
     params: bearParams,
-    headers: requestHeaders,
+    headers: requestHeaders.extend({ 'Idempotency-Key': idempotencyKeySchema }),
     body: {
       required: true,
       content: { 'application/json': { schema: newComment } },
@@ -174,6 +178,7 @@ registry.registerPath({
       'Invalid JSON or comment fields.',
       validationProblem
     ),
+    '422': problemResponse('Idempotency-Key reused with a different request.'),
     '404': notFound,
     ...serverErrors,
   },

@@ -11,6 +11,7 @@ export const allowCors = cors({
     'x-request-id',
     'If-None-Match',
     'Last-Event-ID',
+    'Idempotency-Key',
   ],
   exposedHeaders: ['Location', 'x-request-id', 'Retry-After', 'ETag'],
 });

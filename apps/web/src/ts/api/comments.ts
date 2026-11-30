@@ -54,14 +54,18 @@ export async function loadComments(
 export async function addComment(
   bearId: string,
   author: string,
-  text: string
+  text: string,
+  idempotencyKey: string
 ): Promise<Comment> {
   const response = await fetch(
     apiUrl(`/api/bears/${encodeURIComponent(bearId)}/comments`),
     {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+      },
       body: JSON.stringify({ author, text }),
     }
   );

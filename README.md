@@ -1180,3 +1180,66 @@ Why not do the work in the request? Explain at-least-once versus at-most-once de
 ### Answer
 
 Background jobs reduce request latency and allow retries without blocking the user. At-least-once delivery may execute a job multiple times, while at-most-once avoids duplicates but may lose jobs. `SKIP LOCKED` allows multiple workers to claim different jobs concurrently without blocking each other. A visibility timeout makes unfinished jobs available again after a worker crashes. A dedicated broker like BullMQ or RabbitMQ is useful when higher throughput, better scalability, or advanced routing is needed.
+
+### Playground 7 — Task 5: Idempotency
+
+```sh
+npm run dev
+```
+
+**Start one worker in another terminal, with the demo delay disabled:**
+
+```sh
+WORKER_DELAY_MS=0 npm run worker
+```
+
+**Log in using your existing account:**
+
+```sh
+curl -i -c /tmp/bears-cookies.txt http://localhost:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"demo@example.com","password":"a long demo password"}'
+```
+
+**Run the demonstration:**
+
+```sh
+npm run check:idempotency -- /tmp/bears-cookies.txt
+```
+
+The script sends 20 concurrent requests with one key and asserts identical 201 response bodies/Locations, exactly one database comment, one idempotency record and one moderation job. It then verifies 422 for a changed body, waits for moderation to complete, and calls the completed handler twice. Both the comment (including `hidden_at`) and the job must remain unchanged. Finally, it verifies that replay still returns the original 201 response after moderation. The demo comment deliberately contains `spam`, so it is hidden. Demo records remain in the database for inspection. Run the script against the same local database used by the API; it reads its connection from `.env`.
+
+**Manual replay:** Generate a key once and run the same POST twice:
+
+```sh
+KEY=$(uuidgen)
+curl -i -b /tmp/bears-cookies.txt http://localhost:3000/api/bears/u-arctos/comments \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $KEY" \
+  -d '{"author":"Demo","text":"Idempotent comment"}'
+# Repeat the curl command above without generating a new KEY.
+```
+
+Both responses should contain the same comment ID and creation time. Now reuse that key with a changed body:
+
+```sh
+curl -i -b /tmp/bears-cookies.txt http://localhost:3000/api/bears/u-arctos/comments \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $KEY" \
+  -d '{"author":"Demo","text":"Different comment"}'
+```
+
+Expected: **422 Problem Details**. Do not generate a fresh key for a retry of the same request; a new key represents a new operation.
+
+Inspect saved keys in PostgreSQL:
+
+```sh
+docker compose exec -T db psql -U bears -d bears -c \
+  'SELECT user_id, key, fingerprint, response, created_at FROM idempotency_keys ORDER BY created_at DESC;'
+```
+
+### Theory
+
+Why is exactly-once delivery impossible end to end, and how do idempotent operations give the same guarantee in practice? Connect this to the idempotent HTTP methods from Playground 4 and to the retries in Task 4.
+
+### Answer
+
+Exactly-once delivery is impossible end to end because after a network failure or crash, the sender cannot know whether an operation succeeded. Idempotent operations provide effectively-once semantics: repeated execution has no additional effect. In Playground 4, GET, PUT and DELETE are idempotent by definition, while POST requires an Idempotency-Key. In Task 4, failed jobs can be retried safely because idempotent job handlers prevent duplicate effects.
